@@ -1,0 +1,5 @@
+bin/
+data/input/
+data/output/
+data/samples/
+results/*.png
