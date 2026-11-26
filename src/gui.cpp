@@ -33,7 +33,6 @@ Slider sliders[] = {
     {"Sharpen 3x3 on", 1, 1},
     {"OpenMP threads", 4, 8},
 };
-const int N_SLIDERS = sizeof(sliders) / sizeof(sliders[0]);
 
 int pos(int i) { return cv::getTrackbarPos(sliders[i].name, CTRL); }
 
@@ -122,9 +121,7 @@ bool runGui(const std::vector<std::string>& files, std::string& opsOut, Params& 
                 double t1 = omp_get_wtime();
                 after = processParallel(img, list, p, threads);
                 double t2 = omp_get_wtime();
-                cv::Mat diff;
-                cv::absdiff(serial, after, diff);
-                bool match = cv::countNonZero(diff.reshape(1)) == 0;
+                bool match = countMismatches(serial, after) == 0;
                 char buf[200];
                 std::snprintf(buf, sizeof buf, "serial %.3fs | OpenMP %dT %.3fs | speedup %.2fx", t1 - t0, threads,
                               t2 - t1, (t1 - t0) / (t2 - t1));

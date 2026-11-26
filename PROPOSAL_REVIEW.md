@@ -7,10 +7,10 @@ Each promise in the proposal (Project No. 21, OpenMP, BCS-7E, Fall 2026) and whe
 | Proposal says | Status | Where |
 |---|---|---|
 | Brightness and contrast adjustment | Done | `rowBrightnessContrast`, `--contrast`, `--brightness` |
-| Weighted RGB-to-grayscale | Done (0.299/0.587/0.114, fixed point) | `rowGrayscale` |
-| Threshold black-and-white | Done | `rowThreshold`, `--threshold` |
-| 5×5 Gaussian smoothing | Done, direct 25-tap loop | `rowGaussian5` |
-| 3×3 sharpening | Done | `rowSharpen3` |
+| Weighted RGB-to-grayscale | Done (0.299/0.587/0.114, fixed point) | `rowGray` |
+| Threshold black-and-white | Done | `rowGray` with a threshold, `--threshold` |
+| 5×5 Gaussian smoothing | Done, direct 25-tap loop | `rowConvolve` with `GAUSS5` |
+| 3×3 sharpening | Done | `rowConvolve` with `SHARP3` |
 | Main pixel and convolution loops written by us | Done; OpenCV is used only for imread/imwrite/preview | `src/filters.cpp` |
 | Users select operations and settings | Done: GUI sliders (`--gui`) and command-line options | `src/gui.cpp`, `--ops`, `--contrast`, `--brightness`, `--threshold` |
 | Save processed images | Done | `data/output/` |
@@ -27,7 +27,7 @@ Each promise in the proposal (Project No. 21, OpenMP, BCS-7E, Fall 2026) and whe
 | Processing time and total batch time (incl. I/O) measured separately | Done | CSV `proc_time`, `total_time` |
 | Previews and output checks outside timed regions | Done | hash/compare excluded from both timings |
 | Mean and sample SD; speedup; efficiency; graphs | Done | `analysis/plot_results.py` |
-| Pixel-by-pixel check vs serial with identical rounding | Done | demo: `mismatches()`; bench: per-image hash |
+| Pixel-by-pixel check vs serial with identical rounding | Done | demo: `countMismatches()`; bench: per-image hash |
 | Weak scaling, ~equal pixels per thread, 3 runs, mismatches reported | Done (100 images per thread; MP per thread is in the table) | `run_benchmarks.sh`, `weak.csv` |
 | Thread start-up, barrier costs, per-thread work times | Done | OMP-1T vs serial, `avg_barrier_wait`, `max/min_thread_busy` |
 | Amdahl with estimated serial fraction; Gustafson with growing workload | Done (Karp-Flatt estimate of f) | `plot_results.py` |

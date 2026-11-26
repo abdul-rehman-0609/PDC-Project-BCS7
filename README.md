@@ -108,7 +108,7 @@ While it runs, watch CPU/memory in Task Manager; run Intel VTune on a single
 | Shared vs private data | input buffer shared read-only; `y`, sums, row pointers private (declared in the loop) |
 | Avoiding data races | separate input/output buffers (ping-pong `buf[2]`); each output row has exactly one writer; per-thread stats slots |
 | Synchronisation, barriers | `nowait` + explicit `#pragma omp barrier` between stages (blur needs neighbours' rows) |
-| Stencil / convolution, halo rows | `rowGaussian5` reads rows y-2..y+2, `rowSharpen3` y-1..y+1, replicate borders |
+| Stencil / convolution, halo rows | `rowConvolve`: blur reads rows y-2..y+2, sharpen y-1..y+1, replicate borders |
 | Serial fraction (Amdahl) | load/save/progress stay serial in `main.cpp`; "speedup incl. I/O" column shows its effect |
 | Speedup, efficiency | `plot_results.py`: S = T_serial / T_p, E = S / p |
 | Karp-Flatt metric | experimentally measured serial fraction `e` per run, used for the Amdahl curve |
@@ -121,9 +121,9 @@ While it runs, watch CPU/memory in Task Manager; run Intel VTune on a single
 
 ## 5. Who owns what (for the viva)
 
-- **M. Abdul Rehman:** `rowGaussian5`, `rowSharpen3`, `processSerial`, `mismatches()` / `hashImage()`.
+- **M. Abdul Rehman:** `rowConvolve` (Gaussian and sharpen kernels), `processSerial`, `countMismatches()` / `hashImage()`.
 - **Muhammad Ibtesam:** `processParallel`, timing in `main.cpp`, `run_benchmarks.sh`, `plot_results.py`.
-- **Maaz Nizami:** `rowBrightnessContrast`, `rowGrayscale`, `rowThreshold`, `listImages`/`load`/save, `savePreview`, `src/gui.cpp`.
+- **Maaz Nizami:** `rowBrightnessContrast`, `rowGray` (grayscale and threshold), `listImages`/`load`/save, `savePreview`, `src/gui.cpp`.
 
 ## 6. Exact formulas (state these in the report)
 

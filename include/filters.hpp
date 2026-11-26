@@ -38,3 +38,6 @@ cv::Mat processSerial(const cv::Mat& src, const std::vector<Op>& ops, const Para
 // `omp for schedule(static)` over rows per stage, and a barrier between stages.
 cv::Mat processParallel(const cv::Mat& src, const std::vector<Op>& ops, const Params& p,
                         int threads, std::vector<ThreadStats>* stats = nullptr);
+
+// Number of values that differ between two images (0 = identical outputs).
+long countMismatches(const cv::Mat& a, const cv::Mat& b);

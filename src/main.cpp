@@ -119,14 +119,6 @@ static cv::Mat load(const fs::path& f) {
     return img;
 }
 
-// Counts pixels whose value differs between two images (0 = identical).
-static long mismatches(const cv::Mat& a, const cv::Mat& b) {
-    if (a.size() != b.size() || a.type() != b.type()) return (long)a.total();
-    cv::Mat diff;
-    cv::absdiff(a, b, diff);
-    return (long)cv::countNonZero(diff.reshape(1));
-}
-
 // FNV-1a hash of the pixels, used in benchmark mode to compare parallel
 // outputs with the serial reference without keeping every image in RAM.
 static uint64_t hashImage(const cv::Mat& m) {
@@ -179,7 +171,7 @@ static int runDemo(const Options& o, const std::vector<Op>& ops) {
         cv::Mat parallelOut = processParallel(img, ops, o.p, o.threads, &st);
         double t2 = omp_get_wtime();
 
-        long bad = mismatches(serialOut, parallelOut);  // outside timed regions
+        long bad = countMismatches(serialOut, parallelOut);  // outside timed regions
         std::printf("    %dx%d  serial %.3fs  parallel %.3fs  speedup %.2fx  %s\n", img.cols, img.rows,
                     t1 - t0, t2 - t1, (t1 - t0) / (t2 - t1), bad ? "MISMATCH" : "outputs match");
 

@@ -6,106 +6,86 @@
 #include "filters.hpp"
 
 #include <omp.h>
+#include <opencv2/core.hpp>
 
-#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
 
 namespace {
 
-inline unsigned char clamp255(int v) { return (unsigned char)(v < 0 ? 0 : (v > 255 ? 255 : v)); }
+typedef unsigned char uchar;
+
+const char* OP_NAMES[] = {"bc", "gray", "thresh", "blur", "sharpen"};  // same order as enum Op
+
+inline uchar clamp255(int v) { return (uchar)(v < 0 ? 0 : (v > 255 ? 255 : v)); }
 inline int clampIdx(int i, int n) { return i < 0 ? 0 : (i >= n ? n - 1 : i); }
 
 // Integer luminance, weights 0.299 R + 0.587 G + 0.114 B scaled by 256.
 // Integer math keeps serial and parallel results bit-identical.
-inline int luma(const unsigned char* px) { return (29 * px[0] + 150 * px[1] + 77 * px[2] + 128) >> 8; }
+inline int luma(const uchar* px) { return (29 * px[0] + 150 * px[1] + 77 * px[2] + 128) >> 8; }
 
-// ---- point operations (each output pixel depends on one input pixel) ----
+// ---- point operations: each output pixel depends on one input pixel ----
 
 void rowBrightnessContrast(const cv::Mat& in, cv::Mat& out, int y, const Params& p) {
-    const unsigned char* s = in.ptr<unsigned char>(y);
-    unsigned char* d = out.ptr<unsigned char>(y);
-    const int n = in.cols * 3;
-    for (int i = 0; i < n; ++i)
+    const uchar* s = in.ptr<uchar>(y);
+    uchar* d = out.ptr<uchar>(y);
+    for (int i = 0; i < in.cols * 3; ++i)
         d[i] = clamp255((int)std::lround(p.contrast * s[i] + p.brightness));
 }
 
-void rowGrayscale(const cv::Mat& in, cv::Mat& out, int y, const Params&) {
-    const unsigned char* s = in.ptr<unsigned char>(y);
-    unsigned char* d = out.ptr<unsigned char>(y);
+// Grayscale, or black/white when threshold >= 0.
+void rowGray(const cv::Mat& in, cv::Mat& out, int y, int threshold) {
+    const uchar* s = in.ptr<uchar>(y);
+    uchar* d = out.ptr<uchar>(y);
     for (int x = 0; x < in.cols; ++x) {
-        unsigned char g = (unsigned char)luma(s + 3 * x);
-        d[3 * x] = d[3 * x + 1] = d[3 * x + 2] = g;
+        int g = luma(s + 3 * x);
+        if (threshold >= 0) g = g >= threshold ? 255 : 0;
+        d[3 * x] = d[3 * x + 1] = d[3 * x + 2] = (uchar)g;
     }
 }
 
-void rowThreshold(const cv::Mat& in, cv::Mat& out, int y, const Params& p) {
-    const unsigned char* s = in.ptr<unsigned char>(y);
-    unsigned char* d = out.ptr<unsigned char>(y);
-    for (int x = 0; x < in.cols; ++x) {
-        unsigned char v = luma(s + 3 * x) >= p.threshold ? 255 : 0;
-        d[3 * x] = d[3 * x + 1] = d[3 * x + 2] = v;
-    }
-}
+// ---- convolution: each output pixel reads a k x k neighbourhood ----
 
-// ---- neighbourhood operations (convolution: reads neighbouring rows) ----
+const int GAUSS5[25] = {1, 4,  6,  4,  1,   // outer product of [1 4 6 4 1], sum 256
+                        4, 16, 24, 16, 4,
+                        6, 24, 36, 24, 6,
+                        4, 16, 24, 16, 4,
+                        1, 4,  6,  4,  1};
+const int SHARP3[9] = {0, -1, 0, -1, 5, -1, 0, -1, 0};  // sum 1
 
-// 5x5 Gaussian = outer product of [1 4 6 4 1], sum 256. Direct 25-tap loop,
-// as described in the proposal's workload estimate.
-const int G5[5][5] = {{1, 4, 6, 4, 1},
-                      {4, 16, 24, 16, 4},
-                      {6, 24, 36, 24, 6},
-                      {4, 16, 24, 16, 4},
-                      {1, 4, 6, 4, 1}};
-
-void rowGaussian5(const cv::Mat& in, cv::Mat& out, int y, const Params&) {
-    const unsigned char* r[5];
-    for (int k = 0; k < 5; ++k) r[k] = in.ptr<unsigned char>(clampIdx(y + k - 2, in.rows));
-    unsigned char* d = out.ptr<unsigned char>(y);
+// Computes output row y with a K x K integer kernel; the result is sum >> shift
+// (shift 8 divides by 256 for the Gaussian, shift 0 leaves the sharpen sum as is).
+// Reads rows y-K/2 .. y+K/2 of the input, so it needs neighbouring rows that
+// may belong to another thread: this is why stages are separated by a barrier.
+void rowConvolve(const cv::Mat& in, cv::Mat& out, int y, const int* kernel, int K, int shift) {
+    const int r = K / 2;
+    uchar* d = out.ptr<uchar>(y);
     for (int x = 0; x < in.cols; ++x) {
         int sum[3] = {0, 0, 0};
-        for (int ky = 0; ky < 5; ++ky)
-            for (int kx = 0; kx < 5; ++kx) {
-                const unsigned char* px = r[ky] + 3 * clampIdx(x + kx - 2, in.cols);
-                const int w = G5[ky][kx];
-                sum[0] += w * px[0];
-                sum[1] += w * px[1];
-                sum[2] += w * px[2];
-            }
-        for (int c = 0; c < 3; ++c) d[3 * x + c] = clamp255((sum[c] + 128) >> 8);
-    }
-}
-
-// 3x3 sharpen: [0 -1 0; -1 5 -1; 0 -1 0].
-const int S3[3][3] = {{0, -1, 0}, {-1, 5, -1}, {0, -1, 0}};
-
-void rowSharpen3(const cv::Mat& in, cv::Mat& out, int y, const Params&) {
-    const unsigned char* r[3];
-    for (int k = 0; k < 3; ++k) r[k] = in.ptr<unsigned char>(clampIdx(y + k - 1, in.rows));
-    unsigned char* d = out.ptr<unsigned char>(y);
-    for (int x = 0; x < in.cols; ++x) {
-        int sum[3] = {0, 0, 0};
-        for (int ky = 0; ky < 3; ++ky)
-            for (int kx = 0; kx < 3; ++kx) {
-                const int w = S3[ky][kx];
+        for (int ky = 0; ky < K; ++ky) {
+            const uchar* row = in.ptr<uchar>(clampIdx(y + ky - r, in.rows));
+            for (int kx = 0; kx < K; ++kx) {
+                const uchar* px = row + 3 * clampIdx(x + kx - r, in.cols);
+                const int w = kernel[ky * K + kx];
                 if (w == 0) continue;
-                const unsigned char* px = r[ky] + 3 * clampIdx(x + kx - 1, in.cols);
                 sum[0] += w * px[0];
                 sum[1] += w * px[1];
                 sum[2] += w * px[2];
             }
-        for (int c = 0; c < 3; ++c) d[3 * x + c] = clamp255(sum[c]);
+        }
+        for (int c = 0; c < 3; ++c) d[3 * x + c] = clamp255((sum[c] + ((1 << shift) >> 1)) >> shift);
     }
 }
 
+// One row of one stage. Both pipelines call this, so their arithmetic is identical.
 inline void applyRow(Op op, const cv::Mat& in, cv::Mat& out, int y, const Params& p) {
     switch (op) {
         case Op::BrightnessContrast: rowBrightnessContrast(in, out, y, p); break;
-        case Op::Grayscale:          rowGrayscale(in, out, y, p); break;
-        case Op::Threshold:          rowThreshold(in, out, y, p); break;
-        case Op::GaussianBlur5:      rowGaussian5(in, out, y, p); break;
-        case Op::Sharpen3:           rowSharpen3(in, out, y, p); break;
+        case Op::Grayscale:          rowGray(in, out, y, -1); break;
+        case Op::Threshold:          rowGray(in, out, y, p.threshold); break;
+        case Op::GaussianBlur5:      rowConvolve(in, out, y, GAUSS5, 5, 8); break;
+        case Op::Sharpen3:           rowConvolve(in, out, y, SHARP3, 3, 0); break;
     }
 }
 
@@ -116,26 +96,22 @@ std::vector<Op> parseOps(const std::string& list) {
     std::stringstream ss(list);
     std::string t;
     while (std::getline(ss, t, ',')) {
-        if (t == "bc") ops.push_back(Op::BrightnessContrast);
-        else if (t == "gray") ops.push_back(Op::Grayscale);
-        else if (t == "thresh") ops.push_back(Op::Threshold);
-        else if (t == "blur") ops.push_back(Op::GaussianBlur5);
-        else if (t == "sharpen") ops.push_back(Op::Sharpen3);
-        else if (!t.empty()) throw std::runtime_error("unknown operation: " + t);
+        int i = 0;
+        while (i < 5 && t != OP_NAMES[i]) ++i;
+        if (i == 5) throw std::runtime_error("unknown operation: " + t);
+        ops.push_back((Op)i);
     }
     if (ops.empty()) throw std::runtime_error("no operations selected");
     return ops;
 }
 
-std::string opName(Op op) {
-    switch (op) {
-        case Op::BrightnessContrast: return "bc";
-        case Op::Grayscale: return "gray";
-        case Op::Threshold: return "thresh";
-        case Op::GaussianBlur5: return "blur";
-        case Op::Sharpen3: return "sharpen";
-    }
-    return "?";
+std::string opName(Op op) { return OP_NAMES[(int)op]; }
+
+long countMismatches(const cv::Mat& a, const cv::Mat& b) {
+    if (a.size() != b.size() || a.type() != b.type()) return (long)a.total();
+    cv::Mat diff;
+    cv::absdiff(a, b, diff);
+    return (long)cv::countNonZero(diff.reshape(1));
 }
 
 // Two buffers ("ping-pong"): stage s reads buf[s%2] and writes buf[(s+1)%2].
@@ -144,47 +120,43 @@ std::string opName(Op op) {
 
 cv::Mat processSerial(const cv::Mat& src, const std::vector<Op>& ops, const Params& p) {
     cv::Mat buf[2] = {src.clone(), cv::Mat(src.size(), src.type())};
-    for (size_t s = 0; s < ops.size(); ++s) {
-        const cv::Mat& in = buf[s % 2];
-        cv::Mat& out = buf[(s + 1) % 2];
-        for (int y = 0; y < in.rows; ++y) applyRow(ops[s], in, out, y, p);
-    }
+    for (size_t s = 0; s < ops.size(); ++s)
+        for (int y = 0; y < src.rows; ++y) applyRow(ops[s], buf[s % 2], buf[(s + 1) % 2], y, p);
     return buf[ops.size() % 2];
 }
 
 cv::Mat processParallel(const cv::Mat& src, const std::vector<Op>& ops, const Params& p,
                         int threads, std::vector<ThreadStats>* stats) {
     cv::Mat buf[2] = {src.clone(), cv::Mat(src.size(), src.type())};
-    std::vector<ThreadStats> local(threads);
-    const int rows = src.rows;
+    std::vector<ThreadStats> all(threads);
 
     // One team of threads for the whole image (fork once, not once per stage).
     #pragma omp parallel num_threads(threads)
     {
-        const int tid = omp_get_thread_num();
-        ThreadStats& me = local[tid];  // each thread writes only its own slot
+        ThreadStats mine;  // private to this thread (no false sharing in the hot loop)
 
         for (size_t s = 0; s < ops.size(); ++s) {
             const cv::Mat& in = buf[s % 2];  // shared, read-only during this stage
-            cv::Mat& out = buf[(s + 1) % 2]; // shared, but each row has one owner
+            cv::Mat& out = buf[(s + 1) % 2]; // shared, but each row has one writer
 
             double t0 = omp_get_wtime();
             // Domain decomposition: rows split into contiguous equal blocks.
             #pragma omp for schedule(static) nowait
-            for (int y = 0; y < rows; ++y) {
+            for (int y = 0; y < src.rows; ++y) {
                 applyRow(ops[s], in, out, y, p);
-                me.rows++;
+                mine.rows++;
             }
             double t1 = omp_get_wtime();
 
             // Barrier between stages: the next stage reads neighbouring rows
             // that other threads wrote, so everyone must finish this stage first.
             #pragma omp barrier
-            me.busy += t1 - t0;
-            me.barrierWait += omp_get_wtime() - t1;
+            mine.busy += t1 - t0;
+            mine.barrierWait += omp_get_wtime() - t1;
         }
+        all[omp_get_thread_num()] = mine;  // each thread writes only its own slot
     }
 
-    if (stats) *stats = local;
+    if (stats) *stats = all;
     return buf[ops.size() % 2];
 }
