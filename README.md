@@ -3,7 +3,7 @@
 Serial vs OpenMP image processing on a folder of DIV2K photos: brightness/contrast,
 weighted grayscale, threshold, 5×5 Gaussian blur, 3×3 sharpen. Both versions share the
 same row kernels, outputs are checked pixel by pixel, and a benchmark mode produces the
-36-run strong-scaling table, weak-scaling runs, and the graphs for the report.
+24-run strong-scaling table, weak-scaling runs, and the graphs for the report.
 
 ## Folder structure
 
@@ -44,8 +44,8 @@ Run the exe from the UCRT64 terminal so the OpenCV DLLs are on the PATH (or add
 `C:\msys64\ucrt64\bin` to the Windows PATH). In VS Code, Ctrl+Shift+B runs the same build.
 
 **Dataset:** download DIV2K from Kaggle (https://www.kaggle.com/datasets/sharansmenon/div2k)
-and copy the 800 images of `DIV2K_train_HR` into `data/input/`. That folder is exactly the
-800-image batch; `--limit 100` and `--limit 400` take the first 100 / 400 (sorted by name).
+and copy the images of `DIV2K_train_HR` into `data/input/`. The benchmarks use only the first 200
+(sorted by name), so copying 0001.png to 0200.png is enough; `--limit 100` takes the first 100.
 
 ## 2. Try it
 
@@ -87,8 +87,8 @@ bash scripts/run_benchmarks.sh
 
 This runs, with an untimed warm-up and an untimed serial reference first:
 
-- **Strong scaling:** batches 100 / 400 / 800 × {serial, OpenMP 1, 2, 4 threads} × 3 runs = **36 runs** → `results/strong.csv`
-- **Weak scaling:** 100 images per thread (100, 200, 400 images on 1, 2, 4 threads) × 3 runs → `results/weak.csv`
+- **Strong scaling:** batches 100 / 200 × {serial, OpenMP 1, 2, 4 threads} × 3 runs = **24 runs** → `results/strong.csv`
+- **Weak scaling:** 50 images per thread (50, 100, 200 images on 1, 2, 4 threads) × 3 runs → `results/weak.csv`
 - `analysis/plot_results.py` → `results/summary.md`, `time.png`, `speedup.png`, `efficiency.png`, `weak_scaling.png`
 
 Each CSV row has processing time (incl. OpenMP overhead), total batch time (incl. load/save),
@@ -96,7 +96,7 @@ the slowest and fastest thread's busy time, average barrier wait, and the number
 whose output hash differed from the serial result. Variables `IN`, `OPS`, `BATCHES`, `BASE`,
 `RUNS` override the defaults, e.g. `BATCHES="100" RUNS=1 bash scripts/run_benchmarks.sh` for a pilot.
 
-The full run is long (roughly 15,000 image passes including PNG load/save), so run a pilot first.
+The full run is long (roughly 5,000 image passes including PNG load/save), so run a pilot first.
 While it runs, watch CPU/memory in Task Manager; run Intel VTune on a single
 `--bench --configs 4 --runs 1` call for cache misses.
 
@@ -114,7 +114,7 @@ While it runs, watch CPU/memory in Task Manager; run Intel VTune on a single
 | Serial fraction (Amdahl) | load/save/progress stay serial in `main.cpp`; "speedup incl. I/O" column shows its effect |
 | Speedup, efficiency | `plot_results.py`: S = T_serial / T_p, E = S / p |
 | Karp-Flatt metric | experimentally measured serial fraction `e` per run, used for the Amdahl curve |
-| Strong vs weak scaling, Gustafson | fixed batch vs 100 images per thread; Gustafson prediction vs measured scaled speedup |
+| Strong vs weak scaling, Gustafson | fixed batch vs 50 images per thread; Gustafson prediction vs measured scaled speedup |
 | Parallel overhead | OpenMP 1 thread vs plain serial; barrier wait per thread |
 | Load balance | per-thread rows / busy time printed in demo mode, max vs min busy in the CSV |
 | Correctness of parallel code | integer kernels, identical rounding; pixel compare (demo) and hash compare (bench) |

@@ -23,12 +23,12 @@ Each promise in the proposal (Project No. 21, OpenMP, BCS-7E, Fall 2026) and whe
 | Load, save and progress stay serial | Done | `main.cpp` |
 | C++, g++ -O2 -fopenmp, OpenCV, `omp_get_wtime()` | Done | `build.sh` |
 | OpenCV threading disabled in benchmarks | Done | `cv::setNumThreads(0)` in `main` |
-| Batches 100/400/800, serial + OMP 1/2/4, 3 runs, warm-up = 36 runs | Done | `scripts/run_benchmarks.sh` |
+| Batches 100/400/800, serial + OMP 1/2/4, 3 runs, warm-up = 36 runs | Reduced to 100/200 (24 runs); 100/400/800 still possible with BATCHES | `scripts/run_benchmarks.sh` |
 | Processing time and total batch time (incl. I/O) measured separately | Done | CSV `proc_time`, `total_time` |
 | Previews and output checks outside timed regions | Done | hash/compare excluded from both timings |
 | Mean and sample SD; speedup; efficiency; graphs | Done | `analysis/plot_results.py` |
 | Pixel-by-pixel check vs serial with identical rounding | Done | demo: `countMismatches()`; bench: per-image hash |
-| Weak scaling, ~equal pixels per thread, 3 runs, mismatches reported | Done (100 images per thread; MP per thread is in the table) | `run_benchmarks.sh`, `weak.csv` |
+| Weak scaling, ~equal pixels per thread, 3 runs, mismatches reported | Done (50 images per thread; MP per thread is in the table) | `run_benchmarks.sh`, `weak.csv` |
 | Thread start-up, barrier costs, per-thread work times | Done | OMP-1T vs serial, `avg_barrier_wait`, `max/min_thread_busy` |
 | Amdahl with estimated serial fraction; Gustafson with growing workload | Done (Karp-Flatt estimate of f) | `plot_results.py` |
 | Task Manager, VTune cache misses | Manual, on the laptop | see README §3 |
