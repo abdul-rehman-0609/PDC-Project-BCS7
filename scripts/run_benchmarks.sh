@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Full experiment from the proposal (run in the MSYS2 UCRT64 shell from the project root).
-#   Strong scaling: batches of 100 and 200 images x {serial, OMP 1, 2, 4 threads} x 3 runs = 24 runs
-#   (the proposal planned 100/400/800; reduced to 100/200. Override with BATCHES="100 400 800")
+#   Strong scaling: batches of 100, 400, 800 images x {serial, OMP 1, 2, 4 threads} x 3 runs = 36 runs
 #   Weak scaling:   ~equal pixels per thread: BASE images x threads, for 1, 2, 4 threads, 3 runs each
 # Before running: plug in the laptop, fix the Windows power plan, close other programs.
 set -e
@@ -9,8 +8,8 @@ cd "$(dirname "$0")/.."
 BIN=bin/pdc_filters
 IN=${IN:-data/input}            # DIV2K images
 OPS=${OPS:-bc,gray,blur,sharpen}
-BATCHES=${BATCHES:-"100 200"}
-BASE=${BASE:-50}                # weak scaling: images per thread (50, 100, 200 images on 1, 2, 4 threads)
+BATCHES=${BATCHES:-"100 400 800"}
+BASE=${BASE:-100}               # weak scaling: images per thread
 RUNS=${RUNS:-3}
 mkdir -p results
 
