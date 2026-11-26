@@ -13,6 +13,13 @@ BASE=${BASE:-100}               # weak scaling: images per thread
 RUNS=${RUNS:-3}
 mkdir -p results
 
+# Start from fresh CSVs: the tool appends, and plot_results.py averages every row,
+# so earlier pilot runs would otherwise be mixed into the final means. Old files are kept, renamed.
+STAMP=$(date +%Y%m%d_%H%M%S)
+for f in results/strong.csv results/weak.csv; do
+  if [ -f "$f" ]; then mv "$f" "${f%.csv}_old_$STAMP.csv"; echo "moved old $f aside"; fi
+done
+
 for N in $BATCHES; do
   $BIN --bench --input "$IN" --output data/output/bench --ops "$OPS" --limit "$N" \
        --configs serial,1,2,4 --runs "$RUNS" --label strong --csv results/strong.csv

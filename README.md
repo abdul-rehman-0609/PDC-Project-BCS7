@@ -29,8 +29,10 @@ Open the **MSYS2 UCRT64** terminal and install the toolchain, OpenCV and Python 
 
 ```bash
 pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf \
-  mingw-w64-ucrt-x86_64-opencv mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-matplotlib
+  mingw-w64-ucrt-x86_64-opencv mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-matplotlib
 ```
+
+`qt6-base` is needed by OpenCV's window module; without it the exe exits silently (missing Qt6 DLLs).
 
 Then build (from the project folder; `cd /c/Users/<you>/...` in MSYS2):
 

@@ -20,6 +20,7 @@
 #include <iostream>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,7 @@ static Options parseArgs(int argc, char** argv) {
             if (i + 1 >= argc) { std::cerr << "missing value for " << a << "\n"; std::exit(1); }
             return argv[++i];
         };
+        try {
         if (a == "--input") o.input = next();
         else if (a == "--output") o.output = next();
         else if (a == "--ops") o.ops = next();
@@ -94,7 +96,14 @@ static Options parseArgs(int argc, char** argv) {
         else if (a == "--label") o.label = next();
         else if (a == "-h" || a == "--help") { usage(); std::exit(0); }
         else { std::cerr << "unknown option " << a << "\n"; usage(); std::exit(1); }
+        } catch (const std::logic_error&) {  // std::stoi/stod: not a number or out of range
+            std::cerr << "invalid value for " << a << ": " << argv[i] << "\n";
+            std::exit(1);
+        }
     }
+    if (o.threads < 1) { std::cerr << "--threads must be at least 1\n"; std::exit(1); }
+    if (o.runs < 1) { std::cerr << "--runs must be at least 1\n"; std::exit(1); }
+    if (o.warmup < 0) o.warmup = 0;
     return o;
 }
 
@@ -271,7 +280,15 @@ static int runBench(const Options& o, const std::vector<Op>& ops) {
     std::stringstream ss(o.configs);
     std::string cfg;
     while (std::getline(ss, cfg, ',')) {
-        int threads = cfg == "serial" ? 0 : std::stoi(cfg);
+        int threads = 0;
+        if (cfg != "serial") {
+            size_t used = 0;
+            try { threads = std::stoi(cfg, &used); } catch (const std::logic_error&) { used = 0; }
+            if (used != cfg.size() || threads < 1) {
+                std::cerr << "invalid --configs entry '" << cfg << "' (use serial or a thread count >= 1)\n";
+                return 1;
+            }
+        }
         std::vector<fs::path> warm(files.begin(), files.begin() + std::min<size_t>(o.warmup, files.size()));
         Options q = o; q.save = false;
         runBatch(warm, ops, q, threads, reference, false);  // untimed warm-up

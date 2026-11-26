@@ -107,11 +107,16 @@ std::vector<Op> parseOps(const std::string& list) {
 
 std::string opName(Op op) { return OP_NAMES[(int)op]; }
 
+// Counts PIXELS where any channel differs (not individual channel values).
 long countMismatches(const cv::Mat& a, const cv::Mat& b) {
     if (a.size() != b.size() || a.type() != b.type()) return (long)a.total();
     cv::Mat diff;
     cv::absdiff(a, b, diff);
-    return (long)cv::countNonZero(diff.reshape(1));
+    std::vector<cv::Mat> ch;
+    cv::split(diff, ch);
+    cv::Mat any = ch[0].clone();
+    for (size_t c = 1; c < ch.size(); ++c) cv::bitwise_or(any, ch[c], any);
+    return (long)cv::countNonZero(any);
 }
 
 // Two buffers ("ping-pong"): stage s reads buf[s%2] and writes buf[(s+1)%2].
