@@ -164,7 +164,7 @@ static int runDemo(const Options& o, const std::vector<Op>& ops) {
     std::cout << " | OpenMP threads: " << o.threads << " (cores reported: " << omp_get_num_procs() << ")\n\n";
 
     double tSerial = 0, tParallel = 0, batchStart = omp_get_wtime();
-    long pixels = 0, badPixels = 0;
+    long long pixels = 0; long badPixels = 0;  // 64-bit: 800 DIV2K images exceed 2^31 pixels
     int done = 0, skipped = 0;
     std::vector<ThreadStats> sumStats(o.threads);
 
@@ -186,7 +186,7 @@ static int runDemo(const Options& o, const std::vector<Op>& ops) {
 
         tSerial += t1 - t0;
         tParallel += t2 - t1;
-        pixels += (long)img.total();
+        pixels += (long long)img.total();
         badPixels += bad;
         for (int t = 0; t < o.threads; ++t) {
             sumStats[t].busy += st[t].busy;
@@ -218,7 +218,7 @@ static int runDemo(const Options& o, const std::vector<Op>& ops) {
 }
 
 // ----------------------------------------------------------- benchmark mode
-struct RunResult { double proc = 0, total = 0, maxBusy = 0, minBusy = 0, barrier = 0; long pixels = 0, bad = 0; int images = 0; };
+struct RunResult { double proc = 0, total = 0, maxBusy = 0, minBusy = 0, barrier = 0; long long pixels = 0; long bad = 0; int images = 0; };
 
 // One timed pass over the batch: load -> process -> save, image by image,
 // so only one image is in memory at a time (bounded RAM).
@@ -244,7 +244,7 @@ static RunResult runBatch(const std::vector<fs::path>& files, const std::vector<
         start += omp_get_wtime() - c0;
 
         if (o.save) cv::imwrite((fs::path(o.output) / f.filename()).string(), out);
-        r.pixels += (long)img.total();
+        r.pixels += (long long)img.total();
         r.images++;
     }
     r.total = omp_get_wtime() - start;
