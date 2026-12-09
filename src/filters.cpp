@@ -124,6 +124,7 @@ long countMismatches(const cv::Mat& a, const cv::Mat& b) {
 // to parallelise: no thread ever reads a pixel another thread is writing.
 
 cv::Mat processSerial(const cv::Mat& src, const std::vector<Op>& ops, const Params& p) {
+    CV_Assert(src.type() == CV_8UC3);  // row kernels assume 8-bit, 3-channel BGR
     cv::Mat buf[2] = {src.clone(), cv::Mat(src.size(), src.type())};
     for (size_t s = 0; s < ops.size(); ++s)
         for (int y = 0; y < src.rows; ++y) applyRow(ops[s], buf[s % 2], buf[(s + 1) % 2], y, p);
@@ -132,6 +133,7 @@ cv::Mat processSerial(const cv::Mat& src, const std::vector<Op>& ops, const Para
 
 cv::Mat processParallel(const cv::Mat& src, const std::vector<Op>& ops, const Params& p,
                         int threads, std::vector<ThreadStats>* stats) {
+    CV_Assert(src.type() == CV_8UC3);  // row kernels assume 8-bit, 3-channel BGR
     cv::Mat buf[2] = {src.clone(), cv::Mat(src.size(), src.type())};
     std::vector<ThreadStats> all(threads);
 

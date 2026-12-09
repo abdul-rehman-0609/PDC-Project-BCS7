@@ -164,7 +164,7 @@ static int runDemo(const Options& o, const std::vector<Op>& ops) {
     std::cout << " | OpenMP threads: " << o.threads << " (cores reported: " << omp_get_num_procs() << ")\n\n";
 
     double tSerial = 0, tParallel = 0, batchStart = omp_get_wtime();
-    long long pixels = 0; long badPixels = 0;  // 64-bit: 800 DIV2K images exceed 2^31 pixels
+    long long pixels = 0, badPixels = 0;  // 64-bit: 800 DIV2K images exceed 2^31 pixels
     int done = 0, skipped = 0;
     std::vector<ThreadStats> sumStats(o.threads);
 
@@ -208,7 +208,7 @@ static int runDemo(const Options& o, const std::vector<Op>& ops) {
     std::printf("Parallel processing time: %.3f s  (%d threads)\n", tParallel, o.threads);
     if (tParallel > 0)
         std::printf("Speedup %.2fx, efficiency %.0f%%\n", tSerial / tParallel, 100 * tSerial / tParallel / o.threads);
-    std::printf("Pixel mismatches (serial vs parallel): %ld\n", badPixels);
+    std::printf("Pixel mismatches (serial vs parallel): %lld\n", badPixels);
     std::printf("Total batch time incl. file I/O and previews: %.3f s\n", batch);
     std::printf("\nPer-thread work (load balance, schedule(static)):\n");
     for (int t = 0; t < o.threads; ++t)

@@ -39,5 +39,6 @@ cv::Mat processSerial(const cv::Mat& src, const std::vector<Op>& ops, const Para
 cv::Mat processParallel(const cv::Mat& src, const std::vector<Op>& ops, const Params& p,
                         int threads, std::vector<ThreadStats>* stats = nullptr);
 
-// Number of values that differ between two images (0 = identical outputs).
+// Number of PIXELS where any channel differs between two images
+// (0 = identical outputs; a size/type mismatch counts every pixel of a).
 long countMismatches(const cv::Mat& a, const cv::Mat& b);
